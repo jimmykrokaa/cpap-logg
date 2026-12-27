@@ -6,7 +6,7 @@ import oppsett from '../../api/oppsett.js';
 import raa from '../../api/raa.js';
 import tolk from '../../api/tolk.js';
 import { makeRes } from '../../lib/reqres.js';
-import { metadata, register, authorize, token, hasAccess } from '../../lib/oauth.js';
+import { metadata, register, token, hasAccess } from '../../lib/oauth.js';
 
 const BIT = 768 * 1024; // største utsnitt av en rådatafil per kall
 const VERSJONER = ['2025-06-18', '2025-03-26', '2024-11-05'];
@@ -102,7 +102,6 @@ export default async (request) => {
   try {
     if (pathname.startsWith('/.well-known/')) return metadata(origin, pathname);
     if (pathname === '/oauth/register' && post) return await register(request);
-    if (pathname === '/oauth/authorize' && (post || request.method === 'GET')) return await authorize(request, origin);
     if (pathname === '/oauth/token' && post) return await token(request, origin);
     if (pathname !== '/mcp') return new Response(null, { status: 404 });
     if (!hasAccess(request, origin)) {
@@ -120,6 +119,6 @@ export default async (request) => {
 };
 
 export const config = {
-  path: ['/mcp', '/oauth/*', '/.well-known/oauth-authorization-server', '/.well-known/oauth-authorization-server/*',
+  path: ['/mcp', '/oauth/register', '/oauth/token', '/.well-known/oauth-authorization-server', '/.well-known/oauth-authorization-server/*',
     '/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/*']
 };

@@ -9,7 +9,7 @@ Personlig nettapp for å se og tolke CPAP-data (ResMed AirSense 11) fra SD-korte
   - `claude.js` gjør ingenting på nettsiden. I Claude sender den kallene til `/api/` gjennom tilkoblingen «CPAP-logg». Uten tilkobling holdes nettene bare i minnet.
 - `api/` – handlere i stilen `(req, res)`. Alle unntatt `login`, `logout` og `session` krever innlogging via `requireLogin`.
   - `tolk.js` sender data til AI-modeller via Vercel AI Gateway.
-- `netlify/functions/` – `api.js` svarer på `/api/*`. `mcp.js` er tilkoblingen til Claude (`/mcp`, `/oauth/*`, `/.well-known/oauth-*`) og kaller de samme handlerne.
+- `netlify/functions/` – `api.js` svarer på `/api/*`. `mcp.js` er tilkoblingen til Claude (`/mcp`, `/oauth/register`, `/oauth/token`, `/.well-known/oauth-*`) og kaller de samme handlerne. `koble.js` er passordsiden for Claude, med grense på antall forsøk.
 - `lib/` – felles kode: `auth.js` (passord og signert sesjonscookie), `oauth.js` (innlogging for Claude), `reqres.js`, `blob.js` (lageret), `store.js` (nattoppsummeringer), `rawstore.js` (rådata delt opp i biter).
 
 ## Lagring
