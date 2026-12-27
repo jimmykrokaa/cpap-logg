@@ -32,11 +32,14 @@ CPAPEDF.parseNight = function (night, files) {
     for (const x of d.sa2) x.start += sh;
   }
   d.skift = sh;
+  const siste = d.sessions[d.sessions.length - 1];
+  d.tidsskifte = !!siste && tidSkift(night, siste.end) !== sh;
   return d;
 };
-CPAPEDF.parseBRP = function (buf, night) {
+// Pustekurven flyttes like mye som resten av natta, så alle kurvene ligger på samme tidslinje også når klokka stilles
+CPAPEDF.parseBRP = function (buf, night, skift) {
   const b = origBrp.call(CPAPEDF, buf, night);
-  b.start += tidSkift(night, b.start);
+  b.start += skift ?? tidSkift(night, b.start);
   return b;
 };
 
@@ -82,7 +85,7 @@ $('tidSave').addEventListener('click', async () => {
   try {
     await origApi('/api/oppsett', { method: 'POST', body: JSON.stringify({ visning: S.layout.visning, moduler: S.layout.moduler, tid: S.tid }) });
     S.cache.clear();
-    Object.assign(S.natt, { data: null, idx: null, zoom: null, valgt: null, err: null, brp: new Map() });
+    nullstillNatt(S.natt.dato);
     tdlg.close(); render();
   } catch (e) { if (!e.auth) $('tidMsg').textContent = e.message; }
 });

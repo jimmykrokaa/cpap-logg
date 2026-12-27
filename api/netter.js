@@ -1,5 +1,5 @@
 import { requireLogin } from '../lib/auth.js';
-import { readStore, writeStore, sortedNights, FIELDS } from '../lib/store.js';
+import { readStore, updateStore, sortedNights, FIELDS } from '../lib/store.js';
 import { removeLooseFiles } from '../lib/rawstore.js';
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -29,7 +29,7 @@ export default async function handler(req, res) {
 
   if (req.method === 'GET') {
     const store = await readStore();
-    return res.json({ netter: sortedNights(store), sisteImport: store.importer[store.importer.length - 1] || null });
+    return res.json({ netter: sortedNights(store), sisteImport: store.importer[store.importer.length - 1] || null, felt: FIELDS });
   }
 
   if (req.method === 'POST') {
@@ -38,27 +38,27 @@ export default async function handler(req, res) {
     if (!rows.length) return res.status(400).json({ error: 'Fant ingen gyldige netter i fila.' });
     if (rows.length > 5000) return res.status(400).json({ error: 'For mange rader i én fil.' });
     const fil = String(body.fil || '').slice(0, 120);
-    const store = await readStore();
     const stamp = new Date().toISOString();
-    let nye = 0, oppdatert = 0, hoppetOver = 0;
-    const seen = new Set();
-    const ryddes = [];
-    for (const r of rows) {
-      if (seen.has(r.dato)) continue;
-      seen.add(r.dato);
-      // Klienten sender bare netter som er nye eller har endrede filer på kortet
-      if (store.netter[r.dato] && store.netter[r.dato].filer === r.filer && store.netter[r.dato].bunter && store.netter[r.dato].sv === r.sv) { hoppetOver++; continue; }
-      if (store.netter[r.dato]) oppdatert++; else nye++;
-      if (r.bunter && !(store.netter[r.dato] && store.netter[r.dato].bunter)) ryddes.push(r.dato);
-      store.netter[r.dato] = { ...r, importert: stamp, kilde: fil };
-    }
-    const datoer = [...seen].sort();
-    const logg = { at: stamp, fil, nye, oppdatert, hoppetOver, fra: datoer[0], til: datoer[datoer.length - 1] };
-    if (nye || oppdatert) {
+    const unike = [...new Map(rows.map((r) => [r.dato, r])).values()];
+    const datoer = unike.map((r) => r.dato).sort();
+    let logg, ryddes;
+    await updateStore((store) => {
+      let nye = 0, oppdatert = 0, hoppetOver = 0;
+      ryddes = [];
+      for (const r of unike) {
+        const old = store.netter[r.dato];
+        // Klienten sender bare netter som er nye, har endrede filer på kortet eller er regnet ut på nytt
+        if (old && old.filer === r.filer && old.bunter && FIELDS.every((f) => old[f] === r[f])) { hoppetOver++; continue; }
+        if (old) oppdatert++; else nye++;
+        if (r.bunter && !(old && old.bunter)) ryddes.push(r.dato);
+        store.netter[r.dato] = { ...r, importert: stamp, kilde: fil };
+      }
+      logg = { at: stamp, fil, nye, oppdatert, hoppetOver, fra: datoer[0], til: datoer[datoer.length - 1] };
+      if (!nye && !oppdatert) return undefined;
       store.importer = [...store.importer, logg].slice(-200);
-      await writeStore(store);
-      await Promise.all(ryddes.map((d) => removeLooseFiles(d).catch(() => {})));
-    }
+      return store;
+    });
+    await Promise.all(ryddes.map((d) => removeLooseFiles(d).catch(() => {})));
     return res.json(logg);
   }
 

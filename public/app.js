@@ -29,7 +29,7 @@ const el = (tag, attrs = {}, ...kids) => {
 const EV = {
   OA: { navn: 'Obstruktiv apné', farge: '--ev-oa' }, CA: { navn: 'Sentral apné', farge: '--ev-ca' },
   H: { navn: 'Hypopné', farge: '--ev-h' }, UA: { navn: 'Uklassifisert apné', farge: '--ev-ua' },
-  AR: { navn: 'Oppvåkning', farge: '--ev-ar' }, RERA: { navn: 'RERA', farge: '--ev-other' }, CSR: { navn: 'Cheyne-Stokes', farge: '--ev-other' }
+  RERA: { navn: 'RERA', farge: '--ev-ar' }, CSR: { navn: 'Cheyne-Stokes', farge: '--ev-other' }
 };
 const evInfo = (t) => EV[t] || { navn: t, farge: '--ev-other' };
 
@@ -37,9 +37,27 @@ const S = {
   nights: [], have: new Map(), authed: false, loaded: false,
   sel: { days: 0, from: null, to: null },
   layout: { visning: 'enkel', moduler: null }, draft: null,
-  natt: { dato: null, data: null, idx: null, loading: false, err: null, zoom: null, brp: new Map(), brpLoading: false, valgt: null },
-  cache: new Map()
+  natt: {}, cache: new Map(),
+  nyttLager: false, // om serveren kan lagre feltene denne utgaven regner ut
+  notater: {}, notatFeil: null, notatKlar: false, utkast: new Map()
 };
+// Tomt utgangspunkt for en natt. Alt nullstilles samlet, så ingenting henger igjen fra natta før.
+function nullstillNatt(dato) {
+  S.natt = { dato, data: null, idx: null, loading: false, err: null, zoom: null, brp: new Map(), brpLoading: null, valgt: null };
+}
+nullstillNatt(null);
+
+// Høyeste innstilte trykk for natta. Er innstillingen ikke kjent, brukes maskinens egen øvre grense.
+const tak = (r) => r.trykkInnstMaks ?? C.TAK;
+const vedTak = (r) => r.trykkMaks != null && r.trykkMaks >= tak(r) - 0.05;
+const omrade = (r) => (r.trykkInnstMaks == null ? null : r.trykkInnstMin === r.trykkInnstMaks ? `fast ${n(r.trykkInnstMaks, 1)}` : `${n(r.trykkInnstMin, 1)}–${n(r.trykkInnstMaks, 1)}`);
+// AHI over flere netter vektes etter timer med maske, så en kort natt ikke teller like mye som en lang
+function samletAhi(rows) {
+  const v = rows.filter((r) => r.ahi != null && r.timer > 0), t = v.reduce((s, r) => s + r.timer, 0);
+  return t ? v.reduce((s, r) => s + r.ahi * r.timer, 0) / t : null;
+}
+// Netter regnet ut med en eldre utgave av appen. Oppdateres når SD-kortet lastes opp på nytt.
+const utdatert = (r) => S.nyttLager && (r.sv !== CPAPEDF.SV || !('trykk95' in r));
 try { const s = JSON.parse(localStorage.getItem('cpap-periode') || 'null'); if (s && typeof s.days === 'number') S.sel.days = s.days; } catch (e) {}
 
 /* ---------- API ---------- */
@@ -53,13 +71,14 @@ async function api(path, opts = {}) {
 
 async function loadNights() {
   const d = await api('/api/netter');
-  S.nights = d.netter || [];
+  S.nyttLager = (d.felt || []).includes('trykk95');
+  // Netter regnet ut før RERA fikk riktig navn, har tallet i «oppvakninger»
+  S.nights = (d.netter || []).map((r) => ({ ...r, rera: r.rera || r.oppvakninger || 0 }));
   S.have = new Map(S.nights.map((r) => [r.dato, r]));
   S.loaded = true;
   if (!S.natt.dato || !S.have.has(S.natt.dato)) {
     const raw = S.nights.filter((r) => r.raa);
-    S.natt.dato = (raw.length ? raw[raw.length - 1] : S.nights[S.nights.length - 1] || {}).dato || null;
-    Object.assign(S.natt, { data: null, idx: null, zoom: null, valgt: null, err: null, brp: new Map() });
+    nullstillNatt((raw.length ? raw[raw.length - 1] : S.nights[S.nights.length - 1] || {}).dato || null);
   }
   render();
 }
@@ -67,13 +86,13 @@ async function loadNights() {
 /* ---------- Moduler og visninger ---------- */
 const MODULES = [
   { id: 'nokkeltall', del: 'periode', navn: 'Nøkkeltall', wide: true },
-  { id: 'ahi', del: 'periode', navn: 'AHI per natt', note: 'Pustestopp og -reduksjoner per time. Under 5 regnes som godt behandlet. Klikk på en natt for å se den i detalj.',
+  { id: 'ahi', del: 'periode', navn: 'AHI per natt', note: 'Pustestopp og -reduksjoner per time med maske. Under 5 regnes som godt behandlet. Klikk på en natt for å se den i detalj.',
     legend: [['muted', 'Hver natt'], ['s1', 'Snitt siste 7 netter', 'ln'], [null, 'Grense 5', 'dash']] },
   { id: 'hendelser', del: 'periode', navn: 'Hendelser per time',
     legend: [['ev-ca', 'Sentrale apnéer'], ['ev-oa', 'Obstruktive apnéer'], ['ev-h', 'Hypopnéer og uklassifiserte']] },
   { id: 'timer', del: 'periode', navn: 'Timer med maske per natt', note: 'Netter under 4 timer er røde.',
     legend: [['s1', 'Minst 4 timer'], ['bad-mark', 'Under 4 timer']] },
-  { id: 'trykk', del: 'periode', navn: 'Trykk per natt', note: 'cmH₂O. Prikkene er nattas høyeste trykk; røde prikker nådde taket på 20.',
+  { id: 'trykk', del: 'periode', navn: 'Trykk per natt', note: 'cmH₂O. Prikkene er nattas høyeste trykk; røde prikker nådde den øvre grensen som er innstilt.',
     legend: [['s1', 'Snitt', 'ln'], ['s2', '90 %-persentil', 'ln'], ['muted', 'Maks']] },
   { id: 'lekkasje', del: 'periode', navn: 'Lekkasje per natt', note: '90 %-persentil i L/min. Lavt er bra; høye topper kan bety at masken løsnet.',
     legend: [['s3', '90 %-persentil']] },
@@ -81,8 +100,8 @@ const MODULES = [
     legend: [['s5', 'Pustefrekvens']] },
   { id: 'tidevolum', del: 'periode', navn: 'Tidevolum per natt', note: 'Snitt luftmengde per pust i mL.',
     legend: [['s4', 'Tidevolum']] },
-  { id: 'tabell', del: 'periode', navn: 'Netter i perioden', wide: true, note: 'Nyeste først. Klikk på en natt for å se den i detalj. AHI over 5 og trykk som når 20 er uthevet.' },
-  { id: 'ai', del: 'periode', navn: 'Tolkning av perioden', note: 'Valgfritt. En AI-modell leser tallene for perioden du har valgt og skriver en kort tolkning. Ikke medisinsk rådgivning.' },
+  { id: 'tabell', del: 'periode', navn: 'Netter i perioden', wide: true, note: 'Nyeste først. Klikk på en natt for å se den i detalj. AHI over 5 og trykk som når den øvre grensen er uthevet.' },
+  { id: 'ai', del: 'periode', navn: 'Tolkning av perioden', note: 'Valgfritt. Når du trykker på knappen, sendes tallene for perioden til en ekstern AI-tjeneste (Vercel AI Gateway), som gir dem videre til en AI-modell. Notatene dine sendes ikke. Ikke medisinsk rådgivning.' },
 
   { id: 'natt-sammendrag', del: 'natt', navn: 'Nattens tall', wide: true },
   { id: 'natt-tidslinje', del: 'natt', navn: 'Tidslinje', wide: true, raa: true, note: 'Når masken var på, og når hendelsene kom. Dra over et område i en graf for å zoome inn; dobbeltklikk for å zoome ut.' },
@@ -99,7 +118,7 @@ const MODULES = [
     legend: [['s1', 'Luftstrøm (L/min)', 'ln'], ['s2', 'Trykk (cmH₂O)', 'ln']] },
   { id: 'natt-hendelser', del: 'natt', navn: 'Hendelser', raa: true, note: 'Klikk på en hendelse for å zoome inn på den.' },
   { id: 'natt-spo2', del: 'natt', navn: 'Oksygenmetning og puls', raa: true, note: 'Krever et oksymeter koblet til maskinen.', legend: [['s1', 'SpO₂ (%)', 'ln'], ['s2', 'Puls', 'ln']] },
-  { id: 'natt-ai', del: 'natt', navn: 'Tolkning av natta', raa: true, note: 'Valgfritt. En AI-modell leser hendelsene og kurvene for natta og skriver en kort tolkning. Ikke medisinsk rådgivning.' }
+  { id: 'natt-ai', del: 'natt', navn: 'Tolkning av natta', raa: true, note: 'Valgfritt. Når du trykker på knappen, sendes tallene, hendelsene og klokkeslettene for natta til en ekstern AI-tjeneste (Vercel AI Gateway), som gir dem videre til en AI-modell. Notatet ditt sendes ikke. Ikke medisinsk rådgivning.' }
 ];
 const MOD = new Map(MODULES.map((m) => [m.id, m]));
 const PRESETS = {
@@ -245,10 +264,10 @@ function stats(rows) {
   const avg = (f) => { const v = rows.filter((r) => r[f] != null); return v.length ? v.reduce((s, r) => s + r[f], 0) / v.length : null; };
   const t = sum('timer');
   return {
-    netter: rows.length, ahi: avg('ahi'), timer: avg('timer'), timerSum: t,
+    netter: rows.length, ahi: samletAhi(rows), timer: avg('timer'), timerSum: t,
     over4: rows.filter((r) => (r.timer || 0) >= C.TIMER).length,
     caH: t ? sum('sentrale') / t : null, oaH: t ? sum('obstruktive') / t : null,
-    leak90: avg('lekkasje90'), tak: rows.filter((r) => (r.trykkMaks || 0) >= C.TAK).length
+    leak90: avg('lekkasje90'), tak: rows.filter(vedTak).length
   };
 }
 
@@ -343,6 +362,12 @@ function weekKey(s) { const d = new Date(s + 'T00:00:00Z'); d.setUTCDate(d.getUT
 
 function emptyMsg(host, text) { host.replaceChildren(el('div', { class: 'empty-mod', text })); }
 
+// Viser svaret fra AI, med beskjed hvis det ble for langt og slutten mangler
+function visSvar(r, out, msg) {
+  out.textContent = r.tekst; msg.textContent = '';
+  if (r.kuttet) { msg.className = 'msg err'; msg.textContent = 'Svaret ble for langt og er kuttet, så slutten mangler. Prøv igjen, eller velg en kortere periode hvis du tolker flere netter.'; }
+}
+
 const PERIOD_RENDER = {
   nokkeltall(host, ctx) {
     const { s, p, len } = ctx;
@@ -354,7 +379,7 @@ const PERIOD_RENDER = {
     const d2 = el('span'); deltaEl(d2, s.caH, p && p.caH, 2, true, label);
     const d3_ = el('span'); deltaEl(d3_, s.leak90, p && p.leak90, 1, true, label);
     host.replaceChildren(el('div', { class: 'tiles' },
-      tile('AHI, snitt per natt', n(s.ahi, 2), null, [pill, ' ', d1]),
+      tile('AHI i perioden', n(s.ahi, 2), null, [pill, ' ', d1]),
       tile('Timer med maske per natt', n(s.timer, 1), 'timer', [`${s.over4} av ${s.netter} netter over ${C.TIMER} timer`]),
       tile('Sentrale apnéer per time', n(s.caH, 2), null, [d2.textContent ? d2 : `Obstruktive: ${n(s.oaH, 2)} per time`]),
       tile('Lekkasje, 90 %-persentil', n(s.leak90, 1), 'L/min', [d3_.textContent ? d3_ : 'Snitt av nettene i perioden'])
@@ -412,10 +437,10 @@ const PERIOD_RENDER = {
     const f = frame(host, { keys, yMin: 0, yMax: Math.max(d3.max(R, (r) => r.trykkMaks) || 0, C.TAK) });
     f.plot.append('g').selectAll('circle').data(R.filter((r) => r.trykkMaks != null)).join('circle')
       .attr('cx', (r) => f.cx(r.dato)).attr('cy', (r) => f.y(r.trykkMaks)).attr('r', R.length > 120 ? 2 : 3)
-      .style('fill', (r) => (r.trykkMaks >= C.TAK ? col.bad : col.muted));
+      .style('fill', (r) => (vedTak(r) ? col.bad : col.muted));
     line(f, R, 'dato', 'trykkSnitt', col.s1);
     line(f, R, 'dato', 'trykk90', col.s2);
-    hover(f, R, 'dato', (r) => ({ head: dagÅr(r.dato), lines: [[col.s1, 'Snitt', n(r.trykkSnitt, 1)], [col.s2, '90 %', n(r.trykk90, 1)], [col.muted, 'Maks', n(r.trykkMaks, 1)]] }));
+    hover(f, R, 'dato', (r) => ({ head: dagÅr(r.dato), lines: [[col.s1, 'Snitt', n(r.trykkSnitt, 1)], [col.s2, '90 %', n(r.trykk90, 1)], [col.muted, 'Maks', n(r.trykkMaks, 1)], ...(omrade(r) ? [[null, 'Innstilt', omrade(r)]] : [])] }));
   },
   lekkasje(host, ctx) {
     const { R, keys, col } = ctx;
@@ -448,7 +473,7 @@ const PERIOD_RENDER = {
     for (const r of ctx.rows.slice().reverse()) {
       const name = dagÅr(r.dato);
       const cells = [[name], [n(r.ahi, 2), r.ahi >= C.AHI], [n(r.sentrale, 0)], [n(r.obstruktive, 0)], [n(r.hypopneer, 0)], [n(r.timer, 2)], [n(r.okter, 0)],
-        [n(r.trykkSnitt, 1)], [n(r.trykkMaks, 1), r.trykkMaks >= C.TAK], [n(r.lekkasje90, 1)], [n(r.pustefrekvens, 1)], [n(r.tidevolum, 0)]];
+        [n(r.trykkSnitt, 1)], [n(r.trykkMaks, 1), vedTak(r)], [n(r.lekkasje90, 1)], [n(r.pustefrekvens, 1)], [n(r.tidevolum, 0)]];
       const tr = el('tr', { class: 'click' + (r.dato === S.natt.dato ? ' sel' : ''), tabindex: '0', onclick: () => selectNight(r.dato, true), onkeydown: (e) => { if (e.key === 'Enter') selectNight(r.dato, true); } });
       for (const [v, flag] of cells) { const td = el('td', { class: flag ? 'flag' : '' }); td.append(v); tr.append(td); }
       tb.append(tr);
@@ -463,7 +488,7 @@ const PERIOD_RENDER = {
     btn.addEventListener('click', async () => {
       const g = range(); if (!g) return;
       btn.disabled = true; out.textContent = ''; msg.className = 'msg'; msg.textContent = 'Leser tallene, dette tar noen sekunder …';
-      try { const r = await api('/api/tolk', { method: 'POST', body: JSON.stringify({ fra: g.from, til: g.to }) }); out.textContent = r.tekst; msg.textContent = ''; }
+      try { const r = await api('/api/tolk', { method: 'POST', body: JSON.stringify({ fra: g.from, til: g.to }) }); visSvar(r, out, msg); }
       catch (e) { if (!e.auth) { msg.className = 'msg err'; msg.textContent = e.message; } }
       finally { btn.disabled = false; }
     });
@@ -483,7 +508,7 @@ function renderPeriod() {
   const roll = new Map();
   S.nights.forEach((r, i) => {
     const w = S.nights.slice(Math.max(0, i - 6), i + 1).filter((x) => x.ahi != null);
-    roll.set(r.dato, w.length ? w.reduce((s, x) => s + x.ahi, 0) / w.length : null);
+    roll.set(r.dato, samletAhi(w));
   });
   const R = rows.map((r) => ({ ...r, snitt7: roll.get(r.dato) }));
   const col = { s1: cssVar('--s1'), s2: cssVar('--s2'), s3: cssVar('--s3'), s4: cssVar('--s4'), s5: cssVar('--s5'), muted: cssVar('--muted'), bad: cssVar('--bad-mark'),
@@ -508,7 +533,8 @@ function render() {
   $('main').hidden = empty;
   if (empty) { $('status').textContent = 'Ingen netter lastet opp ennå.'; return; }
   const first = S.nights[0].dato, last = S.nights[S.nights.length - 1].dato;
-  $('status').textContent = `${S.nights.length} netter lastet opp, ${dagÅr(first)} – ${dagÅr(last)}.`;
+  const gamle = S.nights.filter(utdatert).length;
+  $('status').textContent = `${S.nights.length} netter lastet opp, ${dagÅr(first)} – ${dagÅr(last)}.` + (gamle ? ` ${gamle} av dem er regnet ut med en eldre utgave av appen. Last opp hele SD-kortet på nytt, så oppdateres tallene.` : '');
   renderPeriod();
   renderNight();
 }
@@ -524,7 +550,7 @@ new ResizeObserver(() => {
 /* ---------- Innlogging ---------- */
 function showLogin() {
   S.authed = false; S.loaded = false; S.nights = []; S.have = new Map(); S.cache.clear();
-  S.natt = { dato: null, data: null, idx: null, loading: false, err: null, zoom: null, brp: new Map(), brpLoading: false, valgt: null };
+  nullstillNatt(null); S.notater = {}; S.notatFeil = null; S.notatKlar = false; S.utkast.clear();
   builtSig = '';
   $('periodMods').replaceChildren(); $('nightMods').replaceChildren();
   $('loginCard').hidden = false; $('main').hidden = true; $('emptyState').hidden = true;
@@ -538,8 +564,9 @@ async function showApp() {
   $('loginCard').hidden = true; $('topActions').hidden = false;
   $('status').textContent = 'Henter netter …';
   try {
-    const [lay] = await Promise.all([api('/api/oppsett').catch(() => null), loadNights()]);
-    if (lay) { S.layout = { visning: lay.visning || 'enkel', moduler: lay.moduler || null }; builtSig = ''; render(); }
+    const [lay] = await Promise.all([api('/api/oppsett').catch(() => null), loadNights(), lastNotater()]);
+    if (lay) { S.layout = { visning: lay.visning || 'enkel', moduler: lay.moduler || null }; builtSig = ''; }
+    render();
   } catch (e) { if (!e.auth) $('status').textContent = 'Kunne ikke hente nettene. Last siden på nytt.'; }
 }
 $('loginForm').addEventListener('submit', async (e) => {

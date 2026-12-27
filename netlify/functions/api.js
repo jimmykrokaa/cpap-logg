@@ -4,13 +4,14 @@ import login from '../../api/login.js';
 import logout from '../../api/logout.js';
 import natt from '../../api/natt.js';
 import netter from '../../api/netter.js';
+import notater from '../../api/notater.js';
 import oppsett from '../../api/oppsett.js';
 import raa from '../../api/raa.js';
 import session from '../../api/session.js';
 import tolk from '../../api/tolk.js';
 import { makeRes } from '../../lib/reqres.js';
 
-const ROUTES = { login, logout, natt, netter, oppsett, raa, session, tolk };
+const ROUTES = { login, logout, natt, netter, notater, oppsett, raa, session, tolk };
 
 async function makeReq(request, url) {
   const headers = Object.fromEntries(request.headers);

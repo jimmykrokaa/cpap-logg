@@ -2,6 +2,7 @@
 // så begge utgavene leser og skriver i samme lager med samme kontroller.
 import natt from '../../api/natt.js';
 import netter from '../../api/netter.js';
+import notater from '../../api/notater.js';
 import oppsett from '../../api/oppsett.js';
 import raa from '../../api/raa.js';
 import tolk from '../../api/tolk.js';
@@ -33,7 +34,7 @@ const TOOLS = {
     async run({ fra, til, filer }) {
       const d = await kall(netter, 'GET');
       d.netter = d.netter.filter((r) => (!fra || r.dato >= fra) && (!til || r.dato <= til));
-      if (!filer) d.netter = d.netter.map(({ filer: _, ...r }) => r);
+      if (!filer) { d.netter = d.netter.map(({ filer: _, ...r }) => r); delete d.felt; }
       return d;
     }
   },
@@ -64,6 +65,12 @@ const TOOLS = {
     description: 'Lagrer nøkkeltall for netter som er lest fra SD-kortet.',
     inputSchema: obj({ rader: { type: 'array', items: { type: 'object' } }, fil: { type: 'string' } }, ['rader']), annotations: SKRIV,
     run: (b) => kall(netter, 'POST', { body: b })
+  },
+  hent_notater: { description: 'Henter brukerens egne notater per natt.', inputSchema: obj({}), annotations: LES, run: () => kall(notater, 'GET') },
+  lagre_notat: {
+    description: 'Lagrer brukerens notat for én natt. Erstatter notatet som finnes fra før. Tom tekst sletter notatet.',
+    inputSchema: obj({ dato, tekst: { type: 'string', maxLength: 2000 } }, ['dato', 'tekst']), annotations: { ...SKRIV, destructiveHint: true },
+    run: (b) => kall(notater, 'POST', { body: b })
   },
   tolk: {
     description: 'Lager en kort AI-tolkning av en periode (fra og til) eller én natt. Sender tallene til AI-tjenesten som er satt opp for appen.',
