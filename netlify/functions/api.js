@@ -8,6 +8,7 @@ import oppsett from '../../api/oppsett.js';
 import raa from '../../api/raa.js';
 import session from '../../api/session.js';
 import tolk from '../../api/tolk.js';
+import { makeRes } from '../../lib/reqres.js';
 
 const ROUTES = { login, logout, natt, netter, oppsett, raa, session, tolk };
 
@@ -23,17 +24,6 @@ async function makeReq(request, url) {
     }
   }
   return { method: request.method, url: url.pathname + url.search, headers, query: Object.fromEntries(url.searchParams), body };
-}
-
-function makeRes() {
-  const res = {
-    statusCode: 200, headers: new Headers(), body: null,
-    status(code) { res.statusCode = code; return res; },
-    setHeader(k, v) { res.headers.set(k, String(v)); return res; },
-    json(data) { if (!res.headers.has('content-type')) res.headers.set('content-type', 'application/json; charset=utf-8'); res.body = JSON.stringify(data); return res; },
-    end(data) { if (data != null) res.body = data; return res; }
-  };
-  return res;
 }
 
 export default async (request) => {

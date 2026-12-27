@@ -5,10 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <title>CPAP-logg</title>
+<meta name="claude:search" content="En norsk logg for CPAP-data fra SD-kortet i en AirSense-maskin. Man laster opp netter, blar mellom dem og ser nattscore, hendelser, trykk, lekkasje og pustekurve, og sammenligner perioder i grafer og tabell. Lyse kort med blå grafer, og mørkt utseende om kvelden.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="/style.css">
-<link rel="stylesheet" href="/extras.css">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="extras.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 </head>
@@ -31,6 +32,8 @@
       <button class="btn" id="logout" type="button">Logg ut</button>
     </div>
   </header>
+
+  <p class="card claude-note" id="claudeNote" role="status" hidden></p>
 
   <section class="card login" id="loginCard" hidden>
     <h2>Logg inn</h2>
@@ -142,12 +145,13 @@
   <div class="import-row"><button class="btn primary" type="button" id="tidSave">Lagre</button><span class="msg" id="tidMsg" role="status"></span></div>
 </dialog>
 
-<script src="/edf.js"></script>
-<script src="/app.js"></script>
-<script src="/natt.js"></script>
-<script src="/tid.js"></script>
-<script src="/score.js"></script>
-<script src="/info.js"></script>
-<script src="/upload.js"></script>
+<script src="claude.js"></script>
+<script src="edf.js"></script>
+<script src="app.js"></script>
+<script src="natt.js"></script>
+<script src="tid.js"></script>
+<script src="score.js"></script>
+<script src="info.js"></script>
+<script src="upload.js"></script>
 </body>
 </html>

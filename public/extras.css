@@ -26,3 +26,7 @@
 .score-topp b { font-family: var(--mono); font-weight: 500; white-space: nowrap; }
 .score-bar { height: 8px; border-radius: 4px; background: var(--grid); overflow: hidden; margin-top: 4px; }
 .score-bar > i { display: block; height: 100%; width: 0; border-radius: 4px; }
+
+/* Utgaven i Claude: innloggingen ligger i tilkoblingen, så «Logg ut» trengs ikke her */
+.i-claude #logout { display: none; }
+.claude-note { margin: 0; border-color: var(--warn); }
