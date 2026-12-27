@@ -30,3 +30,14 @@
 /* Utgaven i Claude: innloggingen ligger i tilkoblingen, så «Logg ut» trengs ikke her */
 .i-claude #logout { display: none; }
 .claude-note { margin: 0; border-color: var(--warn); }
+
+/* Notat */
+.notat { font: inherit; width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--fg); resize: vertical; }
+.notat:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Legerapport: vises i stedet for resten av siden, og er det eneste som skrives ut */
+.viser-rapport > .wrap, .viser-rapport > .infopop { display: none; }
+#rapport { padding: 16px; }
+.rapport-valg { max-width: 190mm; margin: 0 auto 16px; box-sizing: border-box; }
+.i-claude #rapportSkriv { display: none; }
+@media print { body { background: #fff; } .rapport-valg { display: none; } #rapport { padding: 0; } }

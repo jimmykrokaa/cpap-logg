@@ -5,11 +5,23 @@ import { readStore, sortedNights } from '../lib/store.js';
 const MODELS = (process.env.AI_MODEL || 'google/gemini-2.5-flash-lite,openai/gpt-4o-mini,anthropic/claude-haiku-4.5').split(',').map((m) => m.trim()).filter(Boolean);
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const f2 = (v) => (v == null ? '' : Number(v).toFixed(2));
-const COLS = ['dato', 'ahi', 'timer', 'sentrale', 'obstruktive', 'hypopneer', 'uklassifisert', 'oppvakninger', 'trykkSnitt', 'trykk90', 'trykkMaks',
+const COLS = ['dato', 'ahi', 'timer', 'sentrale', 'obstruktive', 'hypopneer', 'uklassifisert', 'rera', 'trykkInnstMin', 'trykkInnstMaks', 'trykkSnitt', 'trykk90', 'trykkMaks',
   'lekkasje90', 'lekkasjeMaks', 'okter', 'pustefrekvens', 'tidevolum', 'minuttventilasjon', 'flowbegrensning', 'snorking'];
 
-const INTRO = 'Du hjelper en person å forstå sine egne CPAP-data fra en ResMed AirSense 11 (automatisk CPAP med trykkområde 10–20 cmH2O). Skriv på norsk bokmål, vennlig og konkret.';
+const INTRO = 'Du hjelper en person å forstå sine egne CPAP-data fra en ResMed AirSense 11. Skriv på norsk bokmål, vennlig og konkret.';
 const STIL = 'Skriv ren tekst uten markdown-tegn som # eller **. Bruk korte overskrifter på egen linje og korte avsnitt. Bruk komma som desimaltegn. Avslutt med én setning om at dette ikke er medisinsk rådgivning og at endringer i innstillinger bør tas med lege.';
+
+// Innstillingene som gjaldt, lest fra STR.edf. Trykkområdet kan være endret underveis, så det skal aldri antas.
+function trykkomrade(rows) {
+  const par = [...new Set(rows.filter((r) => r.trykkInnstMaks != null).map((r) => (r.trykkInnstMin === r.trykkInnstMaks ? `fast ${r.trykkInnstMaks}` : `${r.trykkInnstMin}–${r.trykkInnstMaks}`)))];
+  if (!par.length) return 'Innstilt trykkområde er ikke kjent. Ikke anta noe om det.';
+  const uten = rows.filter((r) => r.trykkInnstMaks == null).length;
+  return `Innstilt trykkområde (cmH2O): ${par.join(', deretter ')}.${uten ? ` Ukjent for ${uten} netter.` : ''}`;
+}
+const MAKSTRYKK = 20; // maskinens egen øvre grense, brukes når innstillingen ikke er kjent
+const vedTak = (r) => r.trykkMaks != null && r.trykkMaks >= (r.trykkInnstMaks ?? MAKSTRYKK) - 0.05;
+// Netter regnet ut før RERA fikk riktig navn, har tallet i «oppvakninger»
+const medRera = (r) => ({ ...r, rera: r.rera || r.oppvakninger || 0 });
 
 function periodPrompt(rows, fra, til) {
   const t = rows.reduce((s, r) => s + (r.timer || 0), 0);
@@ -22,14 +34,17 @@ Tolk perioden ${fra} til ${til} (${rows.length} netter). Beskriv:
 1. Hovedinntrykket i to-tre setninger.
 2. Trender i AHI og hendelsestyper (sentrale, obstruktive, hypopnéer) gjennom perioden.
 3. Bruk (timer per natt, netter under 4 timer, antall økter).
-4. Trykk og lekkasje, inkludert netter der trykket når 20.
+4. Trykk og lekkasje, inkludert netter der trykket når den øvre grensen.
 5. Pust (pustefrekvens, tidevolum, minuttventilasjon, flowbegrensning, snorking) der det finnes tall.
 6. Netter som skiller seg ut, med dato.
 7. Hva som kan være lurt å følge med på.
 
 ${STIL}
 
-Sammendrag: snitt AHI ${f2(avg('ahi'))}, snitt timer ${f2(avg('timer'))}, sentrale per time ${f2(t ? sum('sentrale') / t : null)}, obstruktive per time ${f2(t ? sum('obstruktive') / t : null)}, netter over 4 timer: ${rows.filter((r) => (r.timer || 0) >= 4).length} av ${rows.length}, netter med trykk 20: ${rows.filter((r) => (r.trykkMaks || 0) >= 20).length}. Tomme felt betyr at tallet ikke finnes for den natta.
+${trykkomrade(rows)}
+AHI og andre tall per time gjelder timer med maske, ikke søvn. RERA er tyngre pust som ender i en antatt oppvåkning, og regnes ikke med i AHI. Sentrale apnéer er maskinens anslag.
+
+Sammendrag: AHI for hele perioden ${f2(t ? rows.reduce((s, r) => s + (r.ahi || 0) * (r.timer || 0), 0) / t : null)}, snitt timer ${f2(avg('timer'))}, sentrale per time ${f2(t ? sum('sentrale') / t : null)}, obstruktive per time ${f2(t ? sum('obstruktive') / t : null)}, netter over 4 timer: ${rows.filter((r) => (r.timer || 0) >= 4).length} av ${rows.length}, netter der trykket nådde den øvre grensen: ${rows.filter(vedTak).length}. Tomme felt betyr at tallet ikke finnes for den natta.
 
 Data per natt (CSV):
 ${csv}`;
@@ -52,6 +67,9 @@ Tolk natta som startet ${row.dato}. Beskriv:
 
 ${STIL}
 
+${trykkomrade([row])}
+AHI gjelder timer med maske, ikke søvn. RERA er tyngre pust som ender i en antatt oppvåkning, og regnes ikke med i AHI. Sentrale apnéer er maskinens anslag.
+
 Nattens tall: ${COLS.map((k) => `${k}=${row[k] == null ? '' : row[k]}`).join(', ')}
 Økter (klokkeslett): ${okter}
 
@@ -67,7 +85,7 @@ export default async function handler(req, res) {
   if (!requireLogin(req, res)) return;
   if (req.method !== 'POST') return res.status(405).end();
   const b = req.body || {};
-  const all = sortedNights(await readStore());
+  const all = sortedNights(await readStore()).map(medRera);
   let prompt;
   if (b.natt && ISO.test(b.natt.dato)) {
     const row = all.find((r) => r.dato === b.natt.dato);
@@ -95,7 +113,8 @@ export default async function handler(req, res) {
       if (r.ok) {
         const data = await r.json();
         const text = data.choices?.[0]?.message?.content || '';
-        if (text) return res.json({ tekst: text, modell: model });
+        // «length»: modellen brukte opp plassen, så slutten av svaret mangler
+        if (text) return res.json({ tekst: text, modell: model, kuttet: data.choices[0].finish_reason === 'length' });
         continue;
       }
       lastStatus = r.status;

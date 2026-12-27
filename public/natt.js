@@ -4,7 +4,7 @@
 
 /* ---------- Natt ---------- */
 function selectNight(dato, scroll) {
-  if (S.natt.dato !== dato) Object.assign(S.natt, { dato, data: null, idx: null, zoom: null, valgt: null, err: null, brp: new Map() });
+  if (S.natt.dato !== dato) nullstillNatt(dato);
   render();
   if (scroll) $('nightSection').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
@@ -28,7 +28,8 @@ async function fetchFile(dato, f) {
 }
 
 async function loadNightData(dato) {
-  if (S.cache.has(dato)) { Object.assign(S.natt, S.cache.get(dato)); return; }
+  if (S.natt.dato !== dato || S.natt.loading) return; // brukeren har byttet natt, eller den hentes allerede
+  if (S.cache.has(dato)) { Object.assign(S.natt, S.cache.get(dato)); renderNight(); return; }
   S.natt.loading = true; S.natt.err = null;
   renderNight();
   try {
@@ -211,9 +212,9 @@ const NIGHT_RENDER = {
       el('span', { class: 'big' }, big, unit ? el('span', { class: 'unit', text: unit }) : null), sub ? el('span', { class: 'sub', text: sub }) : null);
     const okter = nc.data ? nc.data.sessions.map((s) => `${clock(s.start)}–${clock(s.end)}`).join(', ') : null;
     const kids = [
-      tile('AHI', n(r.ahi, 2), null, `${n(r.obstruktive, 0)} obstruktive, ${n(r.sentrale, 0)} sentrale, ${n(r.hypopneer, 0)} hypopnéer` + (r.uklassifisert ? `, ${r.uklassifisert} uklassifiserte` : '')),
+      tile('AHI', n(r.ahi, 2), null, (r.ahiMaskin != null ? `Maskinens eget tall: ${n(r.ahiMaskin, 1)}. ` : '') + `${n(r.obstruktive, 0)} obstruktive, ${n(r.sentrale, 0)} sentrale, ${n(r.hypopneer, 0)} hypopnéer` + (r.uklassifisert ? `, ${r.uklassifisert} uklassifiserte` : '')),
       tile('Tid med maske', n(r.timer, 1), 'timer', `${n(r.okter, 0)} ${r.okter === 1 ? 'økt' : 'økter'}` + (okter ? `: ${okter}` : '')),
-      tile('Trykk', n(r.trykkSnitt, 1), 'cmH₂O', `90 %: ${n(r.trykk90, 1)} · maks ${n(r.trykkMaks, 1)}`),
+      tile('Trykk', n(r.trykkSnitt, 1), 'cmH₂O', `90 %: ${n(r.trykk90, 1)} · maks ${n(r.trykkMaks, 1)}` + (omrade(r) ? ` · innstilt ${omrade(r)}` : '')),
       tile('Lekkasje, 90 %', n(r.lekkasje90, 1), 'L/min', `Maks ${n(r.lekkasjeMaks, 1)} L/min`)
     ];
     if (r.pustefrekvens != null) {
@@ -260,7 +261,7 @@ const NIGHT_RENDER = {
     if (!types.length) host.append(el('p', { class: 'note', style: 'margin:6px 0 0', text: 'Ingen hendelser registrert denne natta.' }));
   },
   'natt-trykk'(host, nc) {
-    timeChart(host, { height: 200, yMin: 0, yMaxMin: C.TAK, series: [
+    timeChart(host, { height: 200, yMin: 0, yMaxMin: tak(nc.row), series: [
       { navn: 'Trykk', farge: 's1', segs: plSegs(nc.data, 'Press'), unit: 'cmH₂O', dec: 1, width: 1.8 },
       { navn: 'Masketrykk', farge: 's2', segs: plSegs(nc.data, 'MaskPress'), unit: 'cmH₂O', dec: 1 },
       { navn: 'EPR', farge: 's3', segs: plSegs(nc.data, 'EprPress'), unit: 'cmH₂O', dec: 1 }
@@ -296,8 +297,14 @@ const NIGHT_RENDER = {
     const need = nc.data.sessions.filter((s) => s.end > z[0] && s.start < z[1]);
     const missing = need.filter((s) => !S.natt.brp.has(s.id));
     if (missing.length) {
+      if (S.natt.brp.feil) {
+        const prov = () => { S.natt.brp.feil = null; renderNight(); };
+        host.replaceChildren(el('div', { class: 'empty-mod', text: 'Kunne ikke hente pustekurven: ' + S.natt.brp.feil }),
+          el('div', { style: 'text-align:center' }, el('button', { class: 'btn small', type: 'button', text: 'Prøv igjen', onclick: prov })));
+        return;
+      }
       emptyMsg(host, 'Henter pustekurven …');
-      if (!S.natt.brpLoading) loadBrp(nc.dato, missing);
+      if (S.natt.brpLoading !== S.natt.brp) loadBrp(nc.dato, missing);
       return;
     }
     const brp = need.map((s) => S.natt.brp.get(s.id)).filter(Boolean);
@@ -340,7 +347,7 @@ const NIGHT_RENDER = {
       btn.disabled = true; out.textContent = ''; msg.className = 'msg'; msg.textContent = 'Leser natta, dette tar noen sekunder …';
       try {
         const r = await api('/api/tolk', { method: 'POST', body: JSON.stringify({ natt: nightPayload(nc) }) });
-        out.textContent = r.tekst; msg.textContent = '';
+        visSvar(r, out, msg);
       } catch (e) { if (!e.auth) { msg.className = 'msg err'; msg.textContent = e.message; } }
       finally { btn.disabled = false; }
     });
@@ -372,28 +379,30 @@ function nightPayload(nc) {
 }
 
 async function loadBrp(dato, sessions) {
-  S.natt.brpLoading = true;
+  // Hold på natta kurven hører til. Brukeren kan bytte natt mens den hentes.
+  const { brp, data, idx } = S.natt;
+  S.natt.brpLoading = brp;
   try {
     const row = S.have.get(dato);
     if (row && row.bunter) {
       // Hele pustekurven for natta ligger i én pakke
       if (row.bunter.kurve) {
         const files = await CPAPEDF.unpack(await fetchFile(dato, { navn: 'natt-kurve.bin', deler: row.bunter.kurve }));
-        for (const f of files) { const m = f.name.match(/^(\d{8}_\d{6})_BRP\.edf$/i); if (m) S.natt.brp.set(m[1], CPAPEDF.parseBRP(f.buf, dato)); }
+        for (const f of files) { const m = f.name.match(/^(\d{8}_\d{6})_BRP\.edf$/i); if (m) brp.set(m[1], CPAPEDF.parseBRP(f.buf, dato, data.skift)); }
       }
-      for (const s of S.natt.data.sessions) if (!S.natt.brp.has(s.id)) S.natt.brp.set(s.id, null);
+      for (const s of data.sessions) if (!brp.has(s.id)) brp.set(s.id, null);
     } else {
       for (const s of sessions) {
-        const f = S.natt.idx.filer.find((x) => x.navn.toUpperCase() === (s.id + '_BRP.edf').toUpperCase());
-        if (!f) { S.natt.brp.set(s.id, null); continue; }
+        const f = idx.filer.find((x) => x.navn.toUpperCase() === (s.id + '_BRP.edf').toUpperCase());
+        if (!f) { brp.set(s.id, null); continue; }
         const buf = await fetchFile(dato, f);
-        S.natt.brp.set(s.id, CPAPEDF.parseBRP(buf, dato));
+        brp.set(s.id, CPAPEDF.parseBRP(buf, dato, data.skift));
       }
     }
-  } catch (e) { if (!e.auth) sessions.forEach((s) => { if (!S.natt.brp.has(s.id)) S.natt.brp.set(s.id, null); }); }
+  } catch (e) { if (!e.auth) brp.feil = e.message || 'ukjent feil'; }
   finally {
-    S.natt.brpLoading = false;
-    if (S.natt.dato === dato) renderNight();
+    if (S.natt.brpLoading === brp) S.natt.brpLoading = null;
+    if (S.natt.brp === brp) renderNight();
   }
 }
 
@@ -419,7 +428,8 @@ function renderNight() {
   const z = S.natt.zoom;
   $('zoomBar').hidden = !z;
   if (z) $('zoomInfo').textContent = `Viser ${clock(z[0], z[1] - z[0] < 600)}–${clock(z[1], z[1] - z[0] < 600)} (${z[1] - z[0] < 120 ? Math.round(z[1] - z[0]) + ' sekunder' : Math.round((z[1] - z[0]) / 60) + ' minutter'})`;
-  $('nightNote').textContent = S.natt.loading ? 'Henter rådata …' : S.natt.err ? 'Kunne ikke hente rådata: ' + S.natt.err : '';
+  $('nightNote').textContent = S.natt.loading ? 'Henter rådata …' : S.natt.err ? 'Kunne ikke hente rådata: ' + S.natt.err
+    : S.natt.data && S.natt.data.tidsskifte ? 'Klokka ble stilt denne natta. Klokkeslettene følger tiden som gjaldt da natta startet.' : '';
 
   if (S.natt.data) {
     const [a, b] = fullDomain(S.natt.data);
@@ -435,6 +445,8 @@ function renderNight() {
 }
 
 (async () => {
+  // Vent til alle filene er lastet. De legger til funksjoner som brukes når nettene vises.
+  if (document.readyState === 'loading') await new Promise((ok) => document.addEventListener('DOMContentLoaded', ok, { once: true }));
   try {
     const s = await (await fetch('/api/session', { credentials: 'same-origin' })).json();
     if (s.innlogget) showApp(); else showLogin();

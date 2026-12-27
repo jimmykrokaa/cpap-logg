@@ -19,6 +19,9 @@ $('uploadClose').addEventListener('click', () => dlg.close());
 // Filene for én natt, sortert, som «navn:størrelse». Brukes til å se om natta er lastet opp fra før og er uendret.
 const signature = (files) => files.map((f) => `${f.name}:${f.size}`).sort().join(',');
 
+const STR_PATH = /(?:^|\/)STR\.edf$/i;
+const INNST = ['trykkInnstMin', 'trykkInnstMaks', 'ahiMaskin'];
+
 function groupRaw(entries) {
   const by = new Map();
   for (const e of entries) {
@@ -51,7 +54,8 @@ async function uploadBytes(dato, name, u8) {
 }
 
 let busy = false;
-async function importRaw(entries) {
+// kopi: radene fra en sikkerhetskopi, som har innstillingene når STR.edf ikke er med
+async function importRaw(entries, kopi = {}) {
   if (busy) return;
   const by = groupRaw(entries);
   if (!by.size) {
@@ -59,6 +63,11 @@ async function importRaw(entries) {
     return;
   }
   busy = true;
+  let str = new Map(), strFeil = false;
+  const strFil = entries.find((e) => STR_PATH.test(e.path.replace(/\\/g, '/')) && !e.path.includes('__MACOSX/'));
+  if (strFil) { try { str = CPAPEDF.parseSTR(await strFil.read()); } catch (e) { strFeil = true; } }
+  // Innstillingene for en natt: fra kortet, ellers fra sikkerhetskopien, ellers det som er lagret fra før
+  const innst = (dato) => Object.fromEntries(INNST.map((k) => [k, [str.get(dato), kopi[dato], S.have.get(dato)].map((x) => x && x[k]).find((v) => v != null) ?? null]));
   const all = [...by.keys()].sort();
   const plan = all.map((dato) => {
     const files = by.get(dato);
@@ -67,34 +76,42 @@ async function importRaw(entries) {
     // Netter lastet opp i det gamle formatet (én fil per forespørsel) pakkes og lastes opp på nytt
     const sammeFiler = prev && prev.filer === sign && prev.bunter;
     // «sammendrag»: filene er lastet opp fra før, men nattas tall mangler nyere felt og regnes ut på nytt uten ny opplasting
-    const status = !prev ? 'ny' : sammeFiler ? (prev.sv === CPAPEDF.SV ? 'lik' : 'sammendrag') : 'endret';
+    const status = !prev ? 'ny' : !sammeFiler ? 'endret'
+      : S.nyttLager && (utdatert(prev) || INNST.some((k) => (prev[k] ?? null) !== innst(dato)[k])) ? 'sammendrag' : 'lik';
     return { dato, files, sign, status };
   });
   const todo = plan.filter((p) => p.status !== 'lik');
   const nye = todo.filter((p) => p.status === 'ny').length, regnet = todo.filter((p) => p.status === 'sammendrag').length, endret = todo.length - nye - regnet, like = plan.length - todo.length;
   if (!todo.length) {
     setMsg(`Fant ${all.length} netter på kortet. Alle er lastet opp fra før og er uendret, så ingenting ble sendt.`, 'ok');
-    busy = false; return;
+    busy = false; return true;
   }
   const head = `Fant ${all.length} netter: ${nye} nye, ${endret} endret, ${regnet} regnes ut på nytt, ${like} uendret.`;
+  const ferdig = { ny: 0, endret: 0, sammendrag: 0, tom: 0 };
   let done = 0, sentBytes = 0, rawBytes = 0;
   const pending = [];
   let saved = 0;
-  const flush = async () => {
-    if (!pending.length) return;
+  let forrige = Promise.resolve();
+  // Bunkene lagres én om gangen. Alle nettene ligger i samme fil, så samtidig lagring kunne overskrevet hverandre.
+  const flush = () => {
     const rows = pending.splice(0);
-    await api('/api/netter', { method: 'POST', body: JSON.stringify({ rader: rows, fil: 'SD-kort' }) });
-    saved += rows.length;
+    forrige = forrige.catch(() => {}).then(async () => {
+      if (!rows.length) return;
+      await api('/api/netter', { method: 'POST', body: JSON.stringify({ rader: rows, fil: 'SD-kort' }) });
+      saved += rows.length;
+    });
+    return forrige;
   };
   const queue = todo.slice();
   const worker = async () => {
     while (queue.length) {
       const p = queue.shift();
       const files = [];
-      for (const f of p.files) files.push({ name: f.name, buf: await f.read() });
+      const trengs = p.status === 'sammendrag' ? p.files.filter((f) => !/_BRP\.edf$/i.test(f.name)) : p.files; // tallene regnes ut uten pustekurven
+      for (const f of trengs) files.push({ name: f.name, buf: await f.read() });
       const data = CPAPEDF.parseNight(p.dato, files);
       if (data.sessions.length && p.status === 'sammendrag') {
-        pending.push({ ...CPAPEDF.summarize(data), filer: p.sign, bunter: S.have.get(p.dato).bunter });
+        pending.push({ ...CPAPEDF.summarize(data), ...innst(p.dato), filer: p.sign, bunter: S.have.get(p.dato).bunter });
         if (pending.length >= 10) await flush();
       } else if (data.sessions.length) {
         const liten = await CPAPEDF.pack(files.filter((f) => !/_BRP\.edf$/i.test(f.name)));
@@ -104,10 +121,11 @@ async function importRaw(entries) {
         if (kurve) bunter.kurve = await uploadBytes(p.dato, 'natt-kurve.bin', kurve);
         sentBytes += liten.byteLength + (kurve ? kurve.byteLength : 0);
         rawBytes += files.reduce((s, f) => s + f.buf.byteLength, 0);
-        pending.push({ ...CPAPEDF.summarize(data), filer: p.sign, bunter });
+        pending.push({ ...CPAPEDF.summarize(data), ...innst(p.dato), filer: p.sign, bunter });
         S.cache.delete(p.dato);
         if (pending.length >= 10) await flush();
       }
+      ferdig[data.sessions.length ? p.status : 'tom']++;
       done++;
       setProgress(done / todo.length);
       setMsg(`${head} Laster opp … ${done} av ${todo.length} ferdig.`);
@@ -118,9 +136,11 @@ async function importRaw(entries) {
     await Promise.all(Array.from({ length: Math.min(SAMTIDIGE, todo.length) }, worker));
     await flush();
     setProgress(null);
-    setMsg(`Ferdig: ${nye} nye og ${endret} endrede netter lastet opp, ${regnet} regnet ut på nytt. Sendte ${n(sentBytes / 1048576, 1)} MB komprimert (${n(rawBytes / 1048576, 1)} MB på kortet).` + (like ? ` ${like} netter var lastet opp fra før og ble hoppet over.` : ''), 'ok');
-    Object.assign(S.natt, { dato: null, data: null, idx: null, zoom: null, valgt: null, err: null, brp: new Map() });
+    setMsg(`Ferdig: ${ferdig.ny} nye og ${ferdig.endret} endrede netter lastet opp, ${ferdig.sammendrag} regnet ut på nytt.${ferdig.tom ? ` ${ferdig.tom} uten målinger ble hoppet over.` : ''} Sendte ${n(sentBytes / 1048576, 1)} MB komprimert (${n(rawBytes / 1048576, 1)} MB på kortet).` + (like ? ` ${like} netter var lastet opp fra før og ble hoppet over.` : '')
+      + (strFeil ? ' STR.edf på kortet kunne ikke leses, så innstilt trykkområde mangler.' : !strFil && !Object.keys(kopi).length ? ' STR.edf var ikke med, så innstilt trykkområde mangler for nye netter. Velg hele SD-kortet for å få det med.' : ''), 'ok');
+    nullstillNatt(null);
     await loadNights();
+    return true;
   } catch (e) {
     setProgress(null);
     queue.length = 0;
@@ -136,9 +156,16 @@ async function importZip(file) {
     const zip = await JSZip.loadAsync(file);
     const entries = [];
     zip.forEach((path, entry) => {
-      if (!entry.dir) entries.push({ path, size: (entry._data && entry._data.uncompressedSize) || 0, read: () => entry.async('arraybuffer') });
+      if (!entry.dir && !path.startsWith('cpap-logg/')) entries.push({ path, size: (entry._data && entry._data.uncompressedSize) || 0, read: () => entry.async('arraybuffer') });
     });
-    await importRaw(entries);
+    // En sikkerhetskopi fra appen har i tillegg innstillinger og notater
+    const json = async (navn) => { const f = zip.file('cpap-logg/' + navn); return f ? JSON.parse(await f.async('string')) : null; };
+    const netter = await json('netter.json'), notater = await json('notater.json');
+    const ok = await importRaw(entries, Object.fromEntries((netter || []).map((r) => [r.dato, r])));
+    if (ok && notater) {
+      const antall = await gjenopprettNotater(notater);
+      if (antall) $('importMsg').textContent += ` ${antall} ${antall === 1 ? 'notat' : 'notater'} lagt tilbake.`;
+    }
   } catch (e) { if (!e.auth) setMsg('Kunne ikke lese zip-fila.', 'err'); }
 }
 

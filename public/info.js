@@ -17,7 +17,7 @@ const INFO = {
   },
   'natt-score': {
     tittel: 'Nattscore',
-    v: 'Ett tall fra 0 til 100 som oppsummerer hvor godt behandlingen fungerte denne natta. Scoren er satt sammen av seks faktorer med ulik vekt: brukstid 30, pustehendelser (AHI) 30, maskelekkasje 15, maske av og på 10 (korte avbrudd under tre minutter teller mindre), luftveier (flowbegrensning og snorking) 10 og oppvåkninger 5.',
+    v: 'Ett tall fra 0 til 100 som oppsummerer hvor godt behandlingen fungerte denne natta. Scoren er satt sammen av fem faktorer med ulik vekt: brukstid 40, pustehendelser (AHI) 35, maskelekkasje 10, maske av og på 10 (korte avbrudd under tre minutter teller mindre) og luftveier (flowbegrensning, RERA og snorking) 5. Var masken på i under fire timer, kan scoren høyst bli 20 poeng per time, for eksempel 40 for to timer.',
     t: '85 eller mer er svært bra, 70–84 bra, 50–69 middels og under 50 svak. Søylene viser hvor mange poeng hver faktor ga. En faktor som mangler data, utelates, og resten regnes om til 100. Scoren er en enkel egenutviklet modell, ikke et medisinsk mål og ikke det samme som score i MyAir.',
     b: 'Se raskt hvilke netter som skiller seg ut, og hva som trakk scoren ned: kort brukstid kan løses med vaner, lekkasje med maskejustering, mange hendelser tas opp med lege. Det er trender over tid som betyr noe.'
   },
@@ -29,27 +29,27 @@ const INFO = {
   },
   'natt-tidslinje': {
     tittel: 'Tidslinje',
-    v: 'Når masken var på (blå), og når hver type hendelse kom: obstruktive apnéer, sentrale apnéer, hypopnéer, uklassifiserte apnéer og oppvåkninger.',
+    v: 'Når masken var på (blå), og når hver type hendelse kom: obstruktive apnéer, sentrale apnéer, hypopnéer, uklassifiserte apnéer, RERA og Cheyne-Stokes-pust.',
     t: 'Hendelser som klumper seg sammen kan ha sammenheng med søvnstadium (mer tendens i dyp drøm, REM, ofte mot slutten av natta) eller sovestilling (ryggleie gir oftere obstruksjon). Hull i den blå linjen er tid uten maske.',
     b: 'Dra over et område for å zoome inn i alle grafene samtidig. Du kan se om problemene hører til en bestemt del av natta, og sjekke trykk og lekkasje for akkurat det tidsrommet.'
   },
   'natt-avtak': {
     tittel: 'Maske av og på',
-    v: 'Hver gang masken ble tatt av underveis, når du satte den på igjen, og hvor lenge den var av. Maskinen starter en ny økt hver gang masken settes på, så avbruddene regnes ut fra mellomrommene mellom øktene.',
+    v: 'Hver gang masken ble tatt av underveis, når du satte den på igjen, og hvor lenge den var av. Maskinen starter en ny økt hver gang masken settes på, så avbruddene regnes ut fra mellomrommene mellom øktene. Opphold på mer enn to timer skiller perioder, for eksempel natta og en hvil på ettermiddagen, og regnes ikke som avbrudd.',
     t: 'Korte avbrudd på under ett til to minutter er ofte justering av masken eller en kort pause. Lengre avbrudd er vanligvis toalettbesøk eller oppvåkning. Det siste «av» på natta er morgenens avslutning og regnes ikke som avbrudd.',
-    b: 'Mange eller lange avbrudd gir mindre behandlingstid og kan henge sammen med lekkasje som vekker deg eller ubehag med masken. Sammenlign med lekkasje og oppvåkninger i samme tidsrom.'
+    b: 'Mange eller lange avbrudd gir mindre behandlingstid og kan henge sammen med lekkasje som vekker deg eller ubehag med masken. Sammenlign med lekkasje og hendelser i samme tidsrom.'
   },
   'natt-trykk': {
     tittel: 'Trykk gjennom natta',
-    v: 'Trykket maskinen ga gjennom natta (cmH₂O), masketrykket og trykket ved utpust (EPR). Maskinen din justerer trykket selv innenfor området som er satt, i dette tilfellet 10–20.',
-    t: 'Trykket øker når maskinen merker tegn til innsnevring eller hendelser, og synker igjen når det er rolig. Stigning før en hendelse betyr at maskinen oppdaget at noe var på gang. Ligger trykket ofte nær 20, er maskinen på taket sitt. EPR er en liten lettelse ved utpust, derfor ligger den lavere enn trykket ved innpust.',
-    b: 'Se om trykket stiger i perioder med mange hendelser, og om det er jevnt ellers. Vedvarende høyt trykk eller trykk i taket er noe du kan ta opp med lege eller søvnklinikk, som kan justere området. Endre aldri innstillinger på egen hånd.'
+    v: 'Trykket maskinen ga gjennom natta (cmH₂O), masketrykket og trykket ved utpust (EPR). En maskin som regulerer automatisk, justerer trykket innenfor området som er innstilt. Området leses fra SD-kortet når hele kortet lastes opp, og står i «Nattens tall».',
+    t: 'Trykket øker når maskinen merker tegn til innsnevring eller hendelser, og synker igjen når det er rolig. Stigning før en hendelse betyr at maskinen oppdaget at noe var på gang. Ligger trykket ofte ved den øvre grensen, har maskinen ikke mer å gå på. EPR er en liten lettelse ved utpust, derfor ligger den lavere enn trykket ved innpust.',
+    b: 'Se om trykket stiger i perioder med mange hendelser, og om det er jevnt ellers. Vedvarende høyt trykk eller trykk ved den øvre grensen er noe du kan ta opp med lege eller søvnklinikk, som kan justere området. Endre aldri innstillinger på egen hånd.'
   },
   'natt-lekkasje': {
     tittel: 'Lekkasje gjennom natta',
     v: 'Luft som lekker ut ved masken utover den vanlige utluftingen, i liter per minutt. Den stiplede linjen ved 24 L/min er grensen der ResMed regner lekkasjen som stor.',
     t: 'Rolig linje nær null er bra. Topper kan komme når masken løsner, du snur deg eller åpner munnen. Vedvarende lekkasje over 24 L/min gjør at behandlingen virker dårligere og kan gi falske hendelser eller oppvåkninger.',
-    b: 'Se om lekkasjen kommer i bestemte perioder (for eksempel når du ligger på siden). Juster stroppene, prøv en annen maskestørrelse eller kontakt hjelpemiddelsentralen. Kontroller maskepute og slange for slitasje.'
+    b: 'Se om lekkasjen kommer i bestemte perioder (for eksempel når du ligger på siden). Juster stroppene, prøv en annen maskestørrelse eller kontakt sykehuset som har lånt deg utstyret (behandlingshjelpemidler). Kontroller maskepute og slange for slitasje.'
   },
   'natt-pustefrekvens': {
     tittel: 'Pustefrekvens gjennom natta',
@@ -89,8 +89,8 @@ const INFO = {
   },
   'natt-hendelser': {
     tittel: 'Hendelser',
-    v: 'Alle pustehendelser maskinen registrerte, med klokkeslett og varighet. Obstruktiv apné: luftveien lukker seg. Sentral apné: pusteinnsatsen stopper (hjernen sender ikke signal), ofte med åpne luftveier. Hypopné: pusten reduseres tydelig. Uklassifisert apné: pustestopp som maskinen ikke kan skille. Oppvåkning: en kort vekking maskinen merket seg.',
-    t: 'En hendelse varer minst 10 sekunder. Noen få hendelser per natt er vanlig, også med behandling. Mange obstruktive hendelser peker på at luftveiene fortsatt faller sammen. Mange sentrale peker på at pustestyringen er ustabil, og kan komme tidlig i behandlingen eller ved høyt trykk.',
+    v: 'Alle pustehendelser maskinen registrerte, med klokkeslett og varighet. Obstruktiv apné: luftveien lukker seg. Sentral apné: pusten stopper mens luftveien ser ut til å være åpen. Dette er maskinens anslag. Den sender små trykksvingninger og ser om luftveien er åpen, men måler verken pusteinnsats eller signaler fra hjernen. Hypopné: pusten reduseres tydelig. Uklassifisert apné: pustestopp som maskinen ikke kan skille. RERA: pusten blir gradvis tyngre og ender i en antatt kort oppvåkning, uten at det er en apné eller hypopné. RERA regnes ikke med i AHI. Cheyne-Stokes: pust som vokser og avtar i bølger.',
+    t: 'En apné eller hypopné varer minst 10 sekunder. Noen få hendelser per natt er vanlig, også med behandling. Mange obstruktive hendelser peker på at luftveiene fortsatt faller sammen. Mange sentrale kan tyde på at pustestyringen er ustabil, og kan komme tidlig i behandlingen eller ved høyt trykk.',
     b: 'Klikk på en hendelse for å zoome inn. Se om de klumper seg sammen i tid. Brukes sammen med trykk, lekkasje og pustekurve til å forstå årsaken, og til å forberede en samtale med lege.'
   },
   'natt-spo2': {
@@ -101,9 +101,15 @@ const INFO = {
   },
   'natt-ai': {
     tittel: 'Tolkning av natta',
-    v: 'En AI-modell leser nattens hendelser og kurver og skriver en kort forklaring.',
+    v: 'En AI-modell leser nattens hendelser og tall og skriver en kort forklaring. Når du trykker på knappen, sendes dato, klokkeslett, hendelser og tall for natta til en ekstern tjeneste (Vercel AI Gateway), som gir dem videre til en AI-modell. Navnet ditt og notatene dine sendes ikke.',
     t: 'Forklaringen er et forslag og kan inneholde feil. Den er ikke medisinsk rådgivning.',
     b: 'Få et raskt overblikk, og få ideer til hva du kan spørre lege eller søvnklinikk om.'
+  },
+  'natt-notat': {
+    tittel: 'Notat',
+    v: 'Din egen tekst om natta. Den lagres sammen med dataene og vises på alle enhetene dine.',
+    t: 'Netter med notat er merket med ✎ i nattvelgeren og i tabellen.',
+    b: 'Skriv ned ting som kan forklare tallene, for eksempel ny maske, forkjølelse, alkohol eller reise. Du velger selv om notatene skal være med i legerapporten. De sendes ikke til AI-tolkningen.'
   },
   nokkeltall: {
     tittel: 'Nøkkeltall for perioden',
@@ -119,7 +125,7 @@ const INFO = {
   },
   ahi: {
     tittel: 'AHI per natt',
-    v: 'AHI er antall pustestopp og reduserte pust per time søvn. Hver søyle er én natt, og den blå linjen er snittet for de siste syv nettene.',
+    v: 'AHI er antall pustestopp og reduserte pust per time med maske. Maskinen måler ikke søvn, så tallet kan bli litt lavere enn i en søvnundersøkelse. Hver søyle er én natt, og den blå linjen er AHI samlet for de siste syv nettene, der lange netter teller mer enn korte.',
     t: 'Under 5 regnes som godt behandlet. 5–15 er mildt, 15–30 moderat og over 30 alvorlig (grenser for ubehandlet søvnapné). Enkeltnetter varierer mye, så se på linjen.',
     b: 'Det viktigste tallet for å se om behandlingen virker. Stiger linjen over tid, kan det være verdt å sjekke maske og lekkasje, og snakke med lege.'
   },
@@ -133,13 +139,13 @@ const INFO = {
     tittel: 'Timer med maske per natt',
     v: 'Hvor lenge masken var på hver natt.',
     t: 'Under 4 timer (rød) regnes ofte som for lite. Mange krever minst 4 timer på 70 % av nettene for å anse behandlingen som brukt. 7–8 timer er målet for full effekt.',
-    b: 'Følg bruken din. Nyttig dersom du må dokumentere bruk for hjelpemiddelsentralen eller lege.'
+    b: 'Følg bruken din. Nyttig dersom du må dokumentere bruk for sykehuset eller lege.'
   },
   trykk: {
     tittel: 'Trykk per natt',
-    v: 'Gjennomsnitt (blå) og 90-persentil (oransje) av trykket hver natt, og nattas høyeste trykk som prikker. Røde prikker nådde taket på 20.',
-    t: '90-persentilen betyr at trykket var lavere enn dette 90 % av tiden. Ligger snittet stabilt lavt og maks sjelden i taket, har maskinen god margin. Stigende trykk over tid kan bety at luftveiene krever mer støtte.',
-    b: 'Se om trykkbehovet endrer seg etter vektendring, forkjølelse eller justering. Snakk med lege hvis trykket ofte treffer taket.'
+    v: 'Gjennomsnitt (blå) og 90-persentil (oransje) av trykket hver natt, og nattas høyeste trykk som prikker. Røde prikker nådde den øvre grensen som er innstilt, eller 20 når innstillingen ikke er kjent.',
+    t: '90-persentilen betyr at trykket var lavere enn dette 90 % av tiden. Ligger snittet stabilt lavt og maks sjelden ved den øvre grensen, har maskinen god margin. Stigende trykk over tid kan bety at luftveiene krever mer støtte.',
+    b: 'Se om trykkbehovet endrer seg etter vektendring, forkjølelse eller justering. Snakk med lege hvis trykket ofte når den øvre grensen.'
   },
   lekkasje: {
     tittel: 'Lekkasje per natt',
@@ -162,12 +168,12 @@ const INFO = {
   tabell: {
     tittel: 'Netter i perioden',
     v: 'Alle nettene i perioden, med score og de viktigste tallene. Nyeste øverst.',
-    t: 'Gult tall betyr AHI på 5 eller mer, eller at trykket nådde taket på 20. Klikk på en rad for å åpne natta.',
+    t: 'Gult tall betyr AHI på 5 eller mer, eller at trykket nådde den øvre grensen. Klikk på en rad for å åpne natta.',
     b: 'Sammenlign netter side om side, og finn de beste og dårligste.'
   },
   ai: {
     tittel: 'Tolkning av perioden',
-    v: 'En AI-modell leser tallene for den valgte perioden og skriver en kort forklaring på norsk.',
+    v: 'En AI-modell leser tallene for den valgte perioden og skriver en kort forklaring på norsk. Når du trykker på knappen, sendes datoer og tall for perioden til en ekstern tjeneste (Vercel AI Gateway), som gir dem videre til en AI-modell. Navnet ditt og notatene dine sendes ikke.',
     t: 'Forklaringen er et forslag og kan inneholde feil. Den er ikke medisinsk rådgivning.',
     b: 'Få et raskt overblikk over trender, og ideer til hva du kan spørre lege eller søvnklinikk om.'
   }
@@ -176,7 +182,7 @@ const INFO = {
 // Forklaringer til enkeltflisene (nøkkel er teksten på flisen)
 const FLIS_INFO = {
   'AHI': 'natt-sammendrag-ahi',
-  'AHI, snitt per natt': 'flis-ahi',
+  'AHI i perioden': 'flis-ahi',
   'Tid med maske': 'flis-tid',
   'Timer med maske per natt': 'flis-timer',
   'Trykk': 'flis-trykk',
@@ -189,16 +195,16 @@ const FLIS_INFO = {
   'Snittscore': 'flis-score'
 };
 Object.assign(INFO, {
-  'natt-sammendrag-ahi': { tittel: 'AHI', v: 'Antall pustestopp og reduserte pust per time søvn denne natta, med fordelingen mellom typene.', t: 'Under 5 er godt behandlet. Tallet påvirkes av hvor mye tid du faktisk brukte masken: færre timer gir et mer usikkert tall.', b: 'Hovedmålet for om behandlingen virker. Se hvilken type hendelser som dominerer.' },
-  'flis-ahi': { tittel: 'AHI, snitt per natt', v: 'Gjennomsnittlig AHI i perioden, med endring fra perioden før.', t: 'Under 5 er godt behandlet. Grønn pil ned betyr bedring.', b: 'Se om behandlingen holder seg stabil over tid.' },
+  'natt-sammendrag-ahi': { tittel: 'AHI', v: 'Antall pustestopp og reduserte pust per time med maske denne natta, med fordelingen mellom typene. Maskinens eget tall er lest fra SD-kortet og bør være nesten likt. Et stort avvik kan bety at filer mangler.', t: 'Under 5 er godt behandlet. Tallet påvirkes av hvor mye tid du faktisk brukte masken: færre timer gir et mer usikkert tall.', b: 'Hovedmålet for om behandlingen virker. Se hvilken type hendelser som dominerer.' },
+  'flis-ahi': { tittel: 'AHI i perioden', v: 'Alle hendelsene i perioden delt på alle timene med maske, med endring fra perioden før. Lange netter teller derfor mer enn korte.', t: 'Under 5 er godt behandlet. Grønn pil ned betyr bedring.', b: 'Se om behandlingen holder seg stabil over tid.' },
   'flis-tid': { tittel: 'Tid med maske', v: 'Total tid masken var på, og når øktene var. Hver gang masken tas av og settes på igjen, blir det en ny økt.', t: 'Sikte mot 7 timer eller mer. Under 4 timer regnes ofte som for lite.', b: 'Mange økter betyr mange avbrudd. Se «Maske av og på» for detaljer.' },
   'flis-timer': { tittel: 'Timer med maske per natt', v: 'Gjennomsnittlig brukstid per natt, og hvor mange netter som var over 4 timer.', t: 'Mange krever minst 4 timer på 70 % av nettene for å anse behandlingen som brukt.', b: 'Dokumenter bruk og se om vanene dine endrer seg.' },
-  'flis-trykk': { tittel: 'Trykk', v: 'Gjennomsnittlig trykk natta, trykket 90 % av tiden lå under, og høyeste trykk.', t: 'Trykket justeres automatisk mellom 10 og 20. Stabilt moderat snitt er vanlig. Maks nær 20 betyr at maskinen tok i.', b: 'Se om trykkbehovet endrer seg over tid.' },
+  'flis-trykk': { tittel: 'Trykk', v: 'Gjennomsnittlig trykk natta, trykket 90 % av tiden lå under, og høyeste trykk.', t: 'Innstilt viser området maskinen har lov til å bruke, lest fra SD-kortet. Når maks er lik den øvre grensen, hadde maskinen ikke mer å gå på.', b: 'Se om trykkbehovet endrer seg over tid.' },
   'flis-lekkasje': { tittel: 'Lekkasje, 90 %', v: 'Lekkasjen som overstiges bare 10 % av tiden, i liter per minutt.', t: 'Lavt er bra. Over omtrent 24 L/min regnes som stor.', b: 'Høy verdi tyder på at masken sitter dårlig. Juster stroppene eller bytt maskepute.' },
   'flis-pust': { tittel: 'Pustefrekvens', v: 'Gjennomsnittlig antall pust per minutt, og minuttventilasjon (liter luft per minutt).', t: 'Rundt 12–20 pust per minutt er normalt, og 5–10 L/min ventilasjon.', b: 'Støttetall for å se om pusten er jevn.' },
   'flis-tide': { tittel: 'Tidevolum', v: 'Gjennomsnittlig luftmengde per pust, i mL, pluss flowbegrensning og snorking.', t: 'Voksne ligger ofte på 400–600 mL. Flowbegrensning og snorking nær null er bra.', b: 'Følg utviklingen over tid.' },
-  'flis-avtak': { tittel: 'Maske tatt av', v: 'Antall ganger masken ble tatt av underveis på natta, og hvor lenge til sammen.', t: 'Hver gang masken settes på igjen, starter maskinen en ny økt. Det siste «av» om morgenen telles ikke med.', b: 'Mange avbrudd gir mindre behandlingstid. Se «Maske av og på» for tidspunktene.' },
-  'flis-sentral': { tittel: 'Sentrale apnéer per time', v: 'Pustestopp der luftveiene er åpne, men pusteinnsatsen uteblir.', t: 'Lave tall er normalt. Høye verdier kan komme tidlig i behandlingen eller ved høyt trykk.', b: 'Følg utviklingen og nevn det for lege hvis det øker.' },
+  'flis-avtak': { tittel: 'Maske tatt av', v: 'Antall ganger masken ble tatt av underveis på natta, og hvor lenge til sammen.', t: 'Hver gang masken settes på igjen, starter maskinen en ny økt. Det siste «av» om morgenen og opphold på mer enn to timer telles ikke med.', b: 'Mange avbrudd gir mindre behandlingstid. Se «Maske av og på» for tidspunktene.' },
+  'flis-sentral': { tittel: 'Sentrale apnéer per time', v: 'Pustestopp der maskinen anslår at luftveien er åpen. Den måler ikke pusteinnsats eller signaler fra hjernen, så tallet er et anslag.', t: 'Lave tall er normalt. Høye verdier kan komme tidlig i behandlingen eller ved høyt trykk.', b: 'Følg utviklingen og nevn det for lege hvis det øker.' },
   'flis-score': { tittel: 'Snittscore', v: 'Gjennomsnittet av nattscoren i perioden.', t: 'Over 85 er svært bra. Se «Nattscore» for hva scoren består av.', b: 'Et enkelt tall for å følge hvor godt behandlingen går.' }
 });
 

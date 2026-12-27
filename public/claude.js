@@ -28,6 +28,8 @@
     oppsett: () => call('hent_oppsett', {}),
     lagreOppsett: (b) => call('lagre_oppsett', b),
     tolk: (b) => call('tolk', b),
+    notater: () => call('hent_notater', {}),
+    lagreNotat: (b) => call('lagre_notat', b),
     async raa(q) {
       const inn = { dato: q.dato, fil: q.fil, del: Number(q.del) };
       const a = await call('hent_raadata', inn);
@@ -41,15 +43,21 @@
     lagreRaa: (q, u8) => call('lagre_raadata', { dato: q.dato, fil: q.fil, del: Number(q.del), data: til64(u8) })
   };
 
-  const rader = new Map(), filer = new Map();
+  const rader = new Map(), filer = new Map(), notater = {};
   let oppsett = { visning: 'enkel', moduler: null, tid: { modus: 'fast', timer: 2 } };
   const minne = {
-    netter: async () => ({ netter: [...rader.values()].sort((a, b) => (a.dato < b.dato ? -1 : 1)), sisteImport: null }),
+    netter: async () => ({ netter: [...rader.values()].sort((a, b) => (a.dato < b.dato ? -1 : 1)), sisteImport: null, felt: ['trykk95'] }),
     lagreNetter: async (b) => { for (const r of b.rader) rader.set(r.dato, r); return { nye: b.rader.length }; },
     natt: async () => { throw new Error('Ingen rådata for denne natta.'); },
     oppsett: async () => oppsett,
     lagreOppsett: async (b) => (oppsett = { ...oppsett, ...b }),
     tolk: async () => { throw new Error('Tolkning krever at CPAP-logg er koblet til i Claude.'); },
+    notater: async () => ({ notater: { ...notater } }),
+    lagreNotat: async ({ dato, tekst }) => {
+      const notat = tekst.trim() ? { tekst: tekst.trim(), endret: new Date().toISOString() } : null;
+      if (notat) notater[dato] = notat; else delete notater[dato];
+      return { dato, notat };
+    },
     raa: async (q) => { const u = filer.get([q.dato, q.fil, q.del].join()); if (!u) throw new Error('Fila finnes ikke.'); return u; },
     lagreRaa: async (q, u8) => { filer.set([q.dato, q.fil, q.del].join(), u8.slice()); return { ok: true }; }
   };
@@ -73,10 +81,19 @@
     C.PART = 1024 * 1024; // mindre biter enn på nettsiden, siden de sendes som tekst
     // Ta vare på valgt natt og periode når en ny versjon av siden lastes
     const hot = window.claude.hot, d = hot && hot.data;
-    if (d && d.sel) { S.sel = d.sel; S.natt.dato = d.dato; }
-    if (hot && hot.snapshot) hot.snapshot(() => ({ sel: S.sel, dato: S.natt.dato }));
+    if (d && d.sel) { S.sel = d.sel; S.natt.dato = d.dato; for (const [k, v] of d.utkast || []) S.utkast.set(k, v); }
+    if (hot && hot.snapshot) hot.snapshot(() => ({ sel: S.sel, dato: S.natt.dato, utkast: [...S.utkast] }));
     return { innlogget: true, ai: lager === felles };
   }
+
+  // Nedlasting går gjennom Claude, som spør før fila lagres
+  window.lagreFil = async (filename, data) => {
+    const d = await window.claude.use('downloads');
+    if (!d) throw new Error('Nedlasting er ikke tilgjengelig her. Åpne siden på claude.ai i en nettleser.');
+    try { await d.save({ filename, data }); } catch (e) {
+      throw new Error(e && e.code === 'declined' ? 'Nedlastingen ble avbrutt.' : e && e.code === 'too_large' ? 'Fila er for stor til å lastes ned her. Bruk nettsiden, eller ta kopien uten pustekurvene.' : 'Kunne ikke lagre fila: ' + ((e && e.message) || 'ukjent feil'));
+    }
+  };
 
   const vanligFetch = window.fetch.bind(window);
   window.fetch = async (url, opts = {}) => {
@@ -87,6 +104,7 @@
     try {
       if (navn === 'netter') return svar(await (post ? lager.lagreNetter(b) : lager.netter()));
       if (navn === 'oppsett') return svar(await (post ? lager.lagreOppsett(b) : lager.oppsett()));
+      if (navn === 'notater') return svar(await (post ? lager.lagreNotat(b) : lager.notater()));
       if (navn === 'raa') return svar(await (post ? lager.lagreRaa(q, opts.body) : lager.raa(q)));
       if (navn === 'natt') return svar(await lager.natt(q));
       if (navn === 'tolk') return svar(await lager.tolk(b));

@@ -66,8 +66,39 @@
 
   const EVENT_KEYS = {
     'Obstructive Apnea': 'OA', 'Central Apnea': 'CA', 'Hypopnea': 'H', 'Apnea': 'UA',
-    'Arousal': 'AR', 'RERA': 'RERA', 'Cheyne Stokes Respiration': 'CSR'
+    'Arousal': 'RERA', 'RERA': 'RERA' // ResMed skriver «Arousal» for RERA (samme tolkning som i OSCAR)
   };
+
+  // Cheyne-Stokes står som to merker, «CSR Start» og «CSR End». De slås sammen til én hendelse som slutter ved «End».
+  function csr(ann) {
+    const out = [];
+    let start = null;
+    for (const a of ann) {
+      if (a.type === 'CSR Start') start = a.onset;
+      else if (a.type === 'CSR End') { if (start != null) out.push({ onset: a.onset, dur: a.onset - start, type: 'CSR' }); start = null; }
+      else out.push(a);
+    }
+    return out;
+  }
+
+  // PLD lagres i hele minutter, så en hendelse kan komme inntil ett minutt etter siste måling
+  const SLUTTSLINGRING = 60;
+  // Opphold som er lengre enn dette, skiller perioder med masken på (for eksempel natt og ettermiddag) og er ikke avbrudd
+  const OPPHOLD = 2 * 3600;
+
+  // Deler øktene i perioder. avbrudd = pausene inne i periodene, hoved = perioden med mest tid med maske.
+  function perioder(sessions) {
+    const ss = sessions.filter((s) => s.end > s.start).sort((a, b) => a.start - b.start);
+    const alle = [], avbrudd = [];
+    for (const s of ss) {
+      const p = alle[alle.length - 1], sist = p && p[p.length - 1];
+      if (!p || s.start - sist.end > OPPHOLD) { alle.push([s]); continue; }
+      if (s.start > sist.end) avbrudd.push({ fra: sist.end, til: s.start });
+      p.push(s);
+    }
+    const tid = (p) => p.reduce((t, s) => t + s.end - s.start, 0);
+    return { alle, avbrudd, hoved: alle.reduce((m, p) => (!m || tid(p) > tid(m) ? p : m), null) };
+  }
 
   const FILE_RE = /(\d{8})_(\d{6})_(BRP|PLD|EVE|SA2|CSL)\.edf$/i;
 
@@ -87,16 +118,17 @@
         for (const s of h.sig) if (s.label !== 'Crc16') ch[s.label.replace('.2s', '')] = signal(f.buf, h, s.label).values;
         sessions.push({ id: `${m[1]}_${m[2]}`, start: rel(h), end: rel(h) + h.nrec * h.dur, rate: 0.5, ch });
       } else if (kind === 'EVE' || kind === 'CSL') {
-        for (const a of annotations(f.buf, h)) events.push({ t: rel(h) + a.onset, dur: a.dur, type: EVENT_KEYS[a.type] || a.type, src: kind });
+        for (const a of csr(annotations(f.buf, h))) events.push({ t: rel(h) + a.onset, dur: a.dur, type: EVENT_KEYS[a.type] || a.type, src: kind });
       } else if (kind === 'SA2') {
         const sp = signal(f.buf, h, 'SpO2.1s'), pu = signal(f.buf, h, 'Pulse.1s');
         if (sp && sp.valid) sa2.push({ start: rel(h), rate: 1, spo2: sp.values, puls: pu ? pu.values : null });
       }
     }
-    sessions.sort((a, b) => a.start - b.start);
-    const inSession = (t) => sessions.some((s) => t >= s.start && t <= s.end);
+    // Økter uten målinger oppstår når maskinen startes og stoppes med en gang. De er ikke bruk og skal ikke telles.
+    const brukt = sessions.filter((s) => s.end > s.start).sort((a, b) => a.start - b.start);
+    const inSession = (t) => brukt.some((s) => t >= s.start && t <= s.end + SLUTTSLINGRING);
     const ev = events.filter((e) => inSession(e.t)).sort((a, b) => a.t - b.t);
-    return { night, sessions, events: ev, sa2 };
+    return { night, sessions: brukt, events: ev, sa2 };
   }
 
   function stats(arr) {
@@ -105,10 +137,10 @@
     if (!v.length) return null;
     const sum = v.reduce((s, x) => s + x, 0);
     const sorted = Float64Array.from(v).sort();
-    return { avg: sum / v.length, p90: sorted[Math.floor(0.9 * sorted.length)], max: sorted[sorted.length - 1], min: sorted[0] };
+    return { avg: sum / v.length, p90: sorted[Math.floor(0.9 * sorted.length)], p95: sorted[Math.floor(0.95 * sorted.length)], max: sorted[sorted.length - 1], min: sorted[0] };
   }
 
-  const SV = 3; // versjon på sammendraget; økes når nye felt legges til, så eldre netter regnes ut på nytt
+  const SV = 4; // versjon på sammendraget; økes når nye felt legges til, så eldre netter regnes ut på nytt
   const r2 = (x) => (x == null ? null : Math.round(x * 100) / 100);
 
   function summarize(d) {
@@ -119,23 +151,23 @@
     const rr = stats(ch('RespRate')), tv = stats(ch('TidVol')), mv = stats(ch('MinVent')), sn = stats(ch('Snore')), fl = stats(ch('FlowLim'));
     const spo2 = stats(d.sa2.map((x) => x.spo2)), puls = stats(d.sa2.map((x) => x.puls).filter(Boolean));
     const oa = count('OA'), ca = count('CA'), h = count('H'), ua = count('UA');
-    const ss = d.sessions.slice().sort((a, b) => a.start - b.start);
-    let pause = 0, avbrudd = 0, lange = 0;
-    for (let i = 1; i < ss.length; i++) { const g = ss[i].start - ss[i - 1].end; if (g > 0) { avbrudd++; pause += g; if (g >= 180) lange++; } }
+    const p = perioder(d.sessions);
+    const pauser = p.avbrudd.map((g) => g.til - g.fra);
     let stor = 0, tot = 0;
     for (const s of d.sessions) { const v = s.ch.Leak; if (!v) continue; for (let i = 0; i < v.length; i++) if (!Number.isNaN(v[i])) { tot++; if (v[i] > 0.4) stor++; } }
     return {
       dato: d.night,
       ahi: hours ? r2((oa + ca + h + ua) / hours) : null,
       timer: r2(hours), okter: d.sessions.length,
-      sentrale: ca, obstruktive: oa, hypopneer: h, uklassifisert: ua, rera: count('RERA'), oppvakninger: count('AR'),
-      trykkSnitt: r2(press && press.avg), trykkMin: r2(press && press.min), trykkMaks: r2(press && press.max), trykk90: r2(press && press.p90),
-      lekkasjeSnitt: r2(leak && leak.avg * 60), lekkasjeMaks: r2(leak && leak.max * 60), lekkasje90: r2(leak && leak.p90 * 60),
+      sentrale: ca, obstruktive: oa, hypopneer: h, uklassifisert: ua, rera: count('RERA'),
+      csrMin: r2(d.events.reduce((s, e) => s + (e.type === 'CSR' ? e.dur : 0), 0) / 60),
+      trykkSnitt: r2(press && press.avg), trykkMin: r2(press && press.min), trykkMaks: r2(press && press.max), trykk90: r2(press && press.p90), trykk95: r2(press && press.p95),
+      lekkasjeSnitt: r2(leak && leak.avg * 60), lekkasjeMaks: r2(leak && leak.max * 60), lekkasje90: r2(leak && leak.p90 * 60), lekkasje95: r2(leak && leak.p95 * 60),
       maskeTrykk: r2(mask && mask.avg), eprTrykk: r2(epr && epr.avg),
       pustefrekvens: r2(rr && rr.avg), tidevolum: tv ? Math.round(tv.avg * 1000) : null, minuttventilasjon: r2(mv && mv.avg),
       snorking: r2(sn && sn.avg), flowbegrensning: r2(fl && fl.avg), flowbegrensning90: r2(fl && fl.p90),
       spo2Snitt: r2(spo2 && spo2.avg), spo2Min: r2(spo2 && spo2.min), pulsSnitt: r2(puls && puls.avg),
-      avbrudd, avbruddLange: lange, pauseMin: r2(pause / 60), lekkasjeStor: tot ? Math.round((stor / tot) * 1000) / 10 : null,
+      perioder: p.alle.length, avbrudd: pauser.length, avbruddLange: pauser.filter((g) => g >= 180).length, pauseMin: r2(pauser.reduce((s, g) => s + g, 0) / 60), lekkasjeStor: tot ? Math.round((stor / tot) * 1000) / 10 : null,
       sv: SV, raa: true
     };
   }
@@ -147,6 +179,27 @@
     return { start: (h.startMs - nightMs) / 1000, rate: flow.rate, flow: flow.values, press: press ? press.values : null };
   }
 
+  // STR.edf ligger øverst på kortet og har én post per døgn (fra klokka 12) med innstillinger og maskinens egne tall.
+  // Gir Map: dato -> { trykkInnstMin, trykkInnstMaks, ahiMaskin }
+  function parseSTR(buf) {
+    const h = header(buf);
+    const les = (...navn) => { for (const x of navn) { const s = signal(buf, h, x); if (s) return s.values; } return null; };
+    const modus = les('Mode'), ahi = les('AHI');
+    const auto = [les('S.AS.MinPress', 'S.A.MinPress'), les('S.AS.MaxPress', 'S.A.MaxPress')];
+    const her = [les('S.AFH.MinPress'), les('S.AFH.MaxPress')];
+    const fast = les('S.C.Press');
+    const tall = (v, i) => (v && v[i] >= 0 ? r2(v[i]) : null); // -1 betyr at tallet mangler
+    const ut = new Map();
+    for (let i = 0; i < h.nrec; i++) {
+      // Modus: 1 er AutoSet. AutoSet for Her er 2 på AirSense 11 og 11 på AirSense 10. Fast trykk er 3 og 0.
+      const m = modus ? Math.round(modus[i]) : null;
+      const [lav, hoy] = m === 1 ? auto : m === 2 || m === 11 ? her : m === 3 || m === 0 ? [fast, fast] : [null, null];
+      const min = tall(lav, i) || null, maks = tall(hoy, i) || null;
+      const ok = min != null && maks != null && min >= 4 && maks <= 25 && min <= maks;
+      ut.set(new Date(h.startMs + i * 864e5).toISOString().slice(0, 10), { trykkInnstMin: ok ? min : null, trykkInnstMaks: ok ? maks : null, ahiMaskin: tall(ahi, i) });
+    }
+    return ut;
+  }
 
   // ---------- Pakking: alle filene for en natt i én komprimert pakke ----------
   // BRP-filene (pustekurven) deltakodes før komprimering: forskjellen mellom nabomålinger er liten og komprimeres mye bedre.
@@ -196,6 +249,6 @@
     });
   }
 
-  const api = { header, signal, annotations, parseNight, summarize, parseBRP, pack, unpack, FILE_RE, SV };
+  const api = { header, signal, annotations, parseNight, perioder, summarize, parseBRP, parseSTR, pack, unpack, FILE_RE, SV };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.CPAPEDF = api;
 })(typeof window !== 'undefined' ? window : globalThis);

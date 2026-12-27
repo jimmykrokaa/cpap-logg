@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <title>CPAP-logg</title>
-<meta name="claude:search" content="En norsk logg for CPAP-data fra SD-kortet i en AirSense-maskin. Man laster opp netter, blar mellom dem og ser nattscore, hendelser, trykk, lekkasje og pustekurve, og sammenligner perioder i grafer og tabell. Lyse kort med blå grafer, og mørkt utseende om kvelden.">
+<meta name="claude:search" content="En norsk logg for CPAP-data fra SD-kortet i en AirSense-maskin. Man laster opp netter, blar mellom dem og ser nattscore, hendelser, trykk, lekkasje og pustekurve, skriver notater, sammenligner perioder i grafer og tabell, og lager legerapport og sikkerhetskopi. Lyse kort med blå grafer, og mørkt utseende om kvelden.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="style.css">
@@ -28,6 +28,8 @@
       </div>
       <button class="btn" id="customize" type="button" hidden>Tilpass</button>
       <button class="btn" id="tidBtn" type="button">Klokke</button>
+      <button class="btn" id="rapportBtn" type="button">Legerapport</button>
+      <button class="btn" id="kopiBtn" type="button">Sikkerhetskopi</button>
       <button class="btn primary" id="uploadBtn" type="button">Last opp</button>
       <button class="btn" id="logout" type="button">Logg ut</button>
     </div>
@@ -118,7 +120,7 @@
     <h2 id="uploadTitle">Last opp fra SD-kortet</h2>
     <button class="mod-remove" type="button" id="uploadClose" aria-label="Lukk">×</button>
   </div>
-  <p class="note" style="margin:0">Sett SD-kortet fra AirSense-maskinen i datamaskinen og velg selve kortet eller mappen <b>DATALOG</b> på kortet. Appen sjekker hvilke netter som allerede er lastet opp, og sender bare netter som er nye eller har endret seg.</p>
+  <p class="note" style="margin:0">Sett SD-kortet fra AirSense-maskinen i datamaskinen og velg selve kortet. Da kommer også innstilt trykk med. Du kan også velge bare mappen <b>DATALOG</b>. Appen sjekker hvilke netter som allerede er lastet opp, og sender bare netter som er nye eller har endret seg.</p>
   <div class="import-row">
     <label class="btn primary" for="dirInput">Velg mappe<input type="file" id="dirInput" webkitdirectory directory multiple></label>
     <label class="btn" for="zipInput">Velg zip-fil<input type="file" id="zipInput" accept=".zip,application/zip"></label>
@@ -127,6 +129,37 @@
   <p class="note" style="margin:0">På iPhone og iPad går det ikke å velge en mappe. Bruk en zip-fil der.</p>
   <div class="progress" id="importProgress" hidden><i></i></div>
   <div class="msg" id="importMsg" role="status" aria-live="polite"></div>
+</dialog>
+
+<section id="rapport" hidden>
+  <div class="card rapport-valg">
+    <div class="import-row">
+      <button class="btn" type="button" id="rapportTilbake">‹ Tilbake</button>
+      <button class="btn primary" type="button" id="rapportSkriv">Skriv ut eller lagre som PDF</button>
+      <button class="btn" type="button" id="rapportLast">Last ned som fil</button>
+      <label class="chk"><input type="checkbox" id="rapportTabell" checked> Alle døgn</label>
+      <label class="chk"><input type="checkbox" id="rapportNotater"> Mine notater</label>
+    </div>
+    <p class="note" style="margin:8px 0 0">Rapporten gjelder perioden du har valgt på forsiden. Navn og fødselsdato fyller du inn for hånd, og de lagres ikke.</p>
+    <div class="msg" id="rapportMsg" role="status"></div>
+  </div>
+  <div id="rapportInnhold"></div>
+</section>
+
+<dialog class="dlg" id="kopiDlg" aria-labelledby="kopiTitle">
+  <div class="dlg-head">
+    <h2 id="kopiTitle">Sikkerhetskopi</h2>
+    <button class="mod-remove" type="button" id="kopiClose" aria-label="Lukk">×</button>
+  </div>
+  <p class="note" style="margin:0">Laster ned alle nettene som en zip-fil med originalfilene fra SD-kortet, tallene, notatene og oppsettet. Vil du legge dem tilbake, velger du zip-fila under «Last opp». Netter og notater som allerede finnes, endres ikke, og visningsoppsettet må du stille inn selv.</p>
+  <label class="chk"><input type="checkbox" id="kopiKurve" checked> Ta med pustekurvene. Gir en stor fil, omtrent 1–2 MB per natt.</label>
+  <div class="import-row">
+    <button class="btn primary" type="button" id="kopiLag">Lag sikkerhetskopi</button>
+    <button class="btn" type="button" id="kopiCsv">Bare tallene (CSV til Excel)</button>
+  </div>
+  <div class="progress" id="kopiProgress" hidden><i></i></div>
+  <div class="msg" id="kopiMsg" role="status" aria-live="polite"></div>
+  <p class="note" style="margin:0">Filene inneholder helseopplysninger. Oppbevar dem trygt.</p>
 </dialog>
 
 <dialog class="dlg" id="tidDlg" aria-labelledby="tidTitle">
@@ -151,7 +184,10 @@
 <script src="natt.js"></script>
 <script src="tid.js"></script>
 <script src="score.js"></script>
+<script src="notat.js"></script>
 <script src="info.js"></script>
 <script src="upload.js"></script>
+<script src="kopi.js"></script>
+<script src="rapport.js"></script>
 </body>
 </html>
